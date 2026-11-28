@@ -98,12 +98,17 @@ The project was restarted in November 2026 on new data foundations. The old syst
 
 ### Models
 - **LightGBM, CatBoost, XGBoost** (gradient-boosted trees), multiclass on the
-  terciles. The score that ranks stocks (e.g. P(best) − P(worst)) is chosen in
-  phase 2.
+  terciles. Score that ranks stocks = P(best) − P(worst) (same ranking as
+  the expected class).
 - One model per horizon. The two rankings are combined by a **weighted average of
   ranks**; the weights are chosen on the validation period, never on the test.
 - Validation: **walk-forward only**, with purging and an embargo of at least the
   label horizon between training and validation (labels overlap in time).
+- Protocol (decided 2026-11-28, `ml/`): development 2010-2023, **holdout
+  2024 on, untouched until the end of phase 3**; expanding window, one test
+  year at a time (2015-2023); purge gap of 25 trading days; LightGBM
+  early stopping on the last 252 days of the training window, then refit;
+  main metric = out-of-sample daily IC of the score, by year.
 - Dropped: PPO (reinforcement learning), TFT. FinBERT may come back later only to
   score SEC filing text, compared against Loughran-McDonald word lists.
 
@@ -197,6 +202,8 @@ data_pipeline/
 ├── cache/          # all downloads and outputs (git-ignored, never re-download)
 └── requirements.txt
 notebooks/          # exploration notebooks (kernel "iabourse")
+ml/                 # models: data split, walk-forward folds, models, evaluation
+│                   # run from the repo root: python -m ml.run_baselines
 ```
 
 Build order: `membership/vanguard_500.py` → `membership/build_membership.py` →
