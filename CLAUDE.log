@@ -23,3 +23,10 @@
   splitting) keeps the AST identical; it leaves trailing comments on long lines (move them above the
   line first) and never rewraps docstrings/comments. An automatic docstring rewrap merged a separate
   "Usage:" line into the previous paragraph and broke lettered lists: review rewrapped docstrings.
+
+[2026-11-28] [git] [PROCESS] — PR #10 (feature/price-features) was merged into main instead of dev
+  (second time, same cause: main is the GitHub default branch, so it is the preselected PR base). I
+  then synced dev without checking that the merged commit was in it, and branched feature/ic-notebook
+  from a dev that lacked price_features.py. Fix: PR main -> dev, then rebase the unpushed branch.
+  Rule: after "it's merged", run `git branch -r --contains <commit>` and check that origin/dev is
+  listed before branching. Suggested: make dev the default branch on GitHub.
