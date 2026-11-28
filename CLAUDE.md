@@ -160,7 +160,10 @@ labels), volume filter (all S&P 500 members are liquid), earnings blackout.
 | 4. Paper trading | new execution code + new dashboard/API, ≥ 6 months | |
 | 5. Paid data | only if phase 3 shows ML ≈ multi-factor rule | Conditional |
 
-Feature rules: normalize per date (cross-sectional ranks); fit any scaler, PCA or
+Feature rules (decided 2026-11-28): stock features = percentile rank among
+the members of the day, market features raw; market = equal-weight mean
+of the members; a rolling feature is NaN below 80% of its window
+(corp-action days count as missing, never 0%); fit any scaler, PCA or
 clustering on training data only; store features in float32, built year by year
 into parquet files.
 
@@ -187,7 +190,8 @@ data_pipeline/
 │   ├── validate.py     # unadjusted close vs Vanguard implied price (3% tolerance)
 │   └── panel.py        # -> cache/price_panel.parquet (status validated / extended)
 ├── features/
-│   └── labels.py   # -> cache/labels.parquet (terciles 5d / 21d)
+│   ├── labels.py          # -> cache/labels.parquet (terciles 5d / 21d)
+│   └── price_features.py  # -> cache/features_price.parquet (23 features)
 ├── tests/          # run each file with python (no pytest needed)
 ├── audits/         # coverage and consistency checks
 ├── cache/          # all downloads and outputs (git-ignored, never re-download)
@@ -199,7 +203,8 @@ Build order: `membership/vanguard_500.py` → `membership/build_membership.py` �
 `prices/candidates.py` → `prices/download.py` → `prices/fill_tiingo.py` →
 `prices/validate.py` → `membership/successors.py` → re-run `build_membership.py`,
 `candidates.py`, `validate.py` → `prices/panel.py` →
-`features/labels.py`.
+`features/labels.py`,
+`features/price_features.py`.
 Run as `python data_pipeline/<folder>/<script>.py` from the repo root.
 
 Price panel facts:
