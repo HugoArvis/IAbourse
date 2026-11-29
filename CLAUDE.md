@@ -171,6 +171,12 @@ of the members; a rolling feature is NaN below 80% of its window
 (corp-action days count as missing, never 0%); fit any scaler, PCA or
 clustering on training data only; store features in float32, built year by year
 into parquet files.
+Sector / PCA / peers (decided 2026-11-29, `features/peer_features.py`):
+Fama-French 12 industries from the current SEC SIC code; PCA with 5 factors
+on a 252-day window, re-estimated at month ends; k-means (12 groups) on PCA
+exposures; the sector code itself is not a feature. Result (notebook 04):
+no family improves LightGBM significantly; `absorption_ratio` (slow market
+variable) makes trees overfit periods — keep it out of default models.
 
 ---
 
@@ -180,7 +186,8 @@ into parquet files.
 data_pipeline/
 ├── sources/        # one module per external source (swappable)
 │   ├── sec.py      # EDGAR: filings, XBRL, archives (10 req/s, generic User-Agent)
-│   └── tiingo.py   # Tiingo prices + metadata (free quota ~50 requests/hour)
+│   ├── tiingo.py   # Tiingo prices + metadata (free quota ~50 requests/hour)
+│   └── industries.py  # SIC code (SEC) -> Fama-French 12 industries
 ├── membership/     # point-in-time S&P 500 membership
 │   ├── vanguard_500.py      # Vanguard 500 Index Fund holdings (N-Q, NPORT-P) = reference
 │   ├── wiki_sources.py      # hanshof + index-constitution (Wikipedia-derived, cross-check)
@@ -196,7 +203,8 @@ data_pipeline/
 │   └── panel.py        # -> cache/price_panel.parquet (status validated / extended)
 ├── features/
 │   ├── labels.py          # -> cache/labels.parquet (terciles 5d / 21d)
-│   └── price_features.py  # -> cache/features_price.parquet (23 features)
+│   ├── price_features.py  # -> cache/features_price.parquet (23 features)
+│   └── peer_features.py   # -> cache/features_peer.parquet (sector, PCA, peers)
 ├── tests/          # run each file with python (no pytest needed)
 ├── audits/         # coverage and consistency checks
 ├── cache/          # all downloads and outputs (git-ignored, never re-download)
@@ -211,7 +219,7 @@ Build order: `membership/vanguard_500.py` → `membership/build_membership.py` �
 `prices/validate.py` → `membership/successors.py` → re-run `build_membership.py`,
 `candidates.py`, `validate.py` → `prices/panel.py` →
 `features/labels.py`,
-`features/price_features.py`.
+`features/price_features.py`, `features/peer_features.py`.
 Run as `python data_pipeline/<folder>/<script>.py` from the repo root.
 
 Price panel facts:
@@ -252,9 +260,15 @@ analyst consensus, implied volatility.
 
 ## Hardware Constraints
 
-- Development machine: **5 GB RAM**. An out-of-memory error already killed VS Code.
-  Run heavy scripts under a memory cap:
-  `systemd-run --user --scope -q -p MemoryMax=1500M -p MemorySwapMax=0 python ...`
+- Development machine: **5 GB RAM**, VS Code alone takes 3-4 GB. An
+  out-of-memory error killed VS Code twice. Before a heavy job, check
+  `free -m` ("available") and run it under a cap **below** that value, never
+  above 1500M:
+  `systemd-run --user --scope -q -p MemoryMax=1000M -p MemorySwapMax=0 python ...`
+- Load data lean: `ml.data.load_dataset(columns=..., development_only=True)`
+  and `ml.run_baselines.add_scores` (categorical company_id, integer-key
+  joins, memory released to the system). Never load all predictions in
+  long format or merge 2M-row tables on text keys.
 - Target hardware: a cheap NUC with 8–16 GB. Design every job for that: float32,
   year-by-year processing written to parquet, day subsampling for tuning.
 - Heavy jobs can run on free Kaggle notebooks. Never put API keys or `.env`
