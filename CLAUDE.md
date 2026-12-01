@@ -177,6 +177,16 @@ on a 252-day window, re-estimated at month ends; k-means (12 groups) on PCA
 exposures; the sector code itself is not a feature. Result (notebook 04):
 no family improves LightGBM significantly; `absorption_ratio` (slow market
 variable) makes trees overfit periods — keep it out of default models.
+Fundamentals (decided 2026-12-01, `features/fundamental_features.py`): SEC
+companyfacts, value usable from the trading day after its filing date,
+corrections from their own filing date, flows over trailing 12 months,
+market value = unadjusted close x split-adjusted cover-page shares, missing
+items NaN. Result (notebook 05): new information (|r| <= 0.24 with price
+features), regular ICs for `sue`, `roe`, `gp_assets` (~0.01), value (`bm`)
+negative over 2010-2023; best model `lgbm_fund_sector` IC 0.023 at 5 days
+but not significantly better than `lgbm_market` or the multi-factor rule.
+Daily Newey-West test: LightGBM 5-day IC significantly > 0 (t 2.4-3.0),
+the rule's is not (t 1.5); the difference between them is not (t <= 0.9).
 
 ---
 
@@ -187,7 +197,8 @@ data_pipeline/
 ├── sources/        # one module per external source (swappable)
 │   ├── sec.py      # EDGAR: filings, XBRL, archives (10 req/s, generic User-Agent)
 │   ├── tiingo.py   # Tiingo prices + metadata (free quota ~50 requests/hour)
-│   └── industries.py  # SIC code (SEC) -> Fama-French 12 industries
+│   ├── industries.py  # SIC code (SEC) -> Fama-French 12 industries
+│   └── xbrl.py     # SEC companyfacts -> cache/xbrl/<cik>.v2.parquet (reduced)
 ├── membership/     # point-in-time S&P 500 membership
 │   ├── vanguard_500.py      # Vanguard 500 Index Fund holdings (N-Q, NPORT-P) = reference
 │   ├── wiki_sources.py      # hanshof + index-constitution (Wikipedia-derived, cross-check)
@@ -204,7 +215,8 @@ data_pipeline/
 ├── features/
 │   ├── labels.py          # -> cache/labels.parquet (terciles 5d / 21d)
 │   ├── price_features.py  # -> cache/features_price.parquet (23 features)
-│   └── peer_features.py   # -> cache/features_peer.parquet (sector, PCA, peers)
+│   ├── peer_features.py   # -> cache/features_peer.parquet (sector, PCA, peers)
+│   └── fundamental_features.py  # -> cache/features_fundamental.parquet (17)
 ├── tests/          # run each file with python (no pytest needed)
 ├── audits/         # coverage and consistency checks
 ├── cache/          # all downloads and outputs (git-ignored, never re-download)
@@ -219,7 +231,8 @@ Build order: `membership/vanguard_500.py` → `membership/build_membership.py` �
 `prices/validate.py` → `membership/successors.py` → re-run `build_membership.py`,
 `candidates.py`, `validate.py` → `prices/panel.py` →
 `features/labels.py`,
-`features/price_features.py`, `features/peer_features.py`.
+`features/price_features.py`, `features/peer_features.py`,
+`sources/xbrl.py` (download, resumable) → `features/fundamental_features.py`.
 Run as `python data_pipeline/<folder>/<script>.py` from the repo root.
 
 Price panel facts:

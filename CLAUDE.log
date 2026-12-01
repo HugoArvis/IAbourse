@@ -39,3 +39,13 @@
   key joins, no sort, development filter before joins, add scores column by column, malloc_trim),
   peak 1.0 GB -> 0.85 GB for notebook 04 under a 1000M cap. Rule: check `free -m` first, cap below
   "available" and never above 1500M.
+
+[2026-12-01] [features/fundamental_features.py] [PERF+MEMORY] — First version recomputed point-in-time
+  fundamentals with pandas: 7.5 s per company (~90 min), then crashed on a company whose empty CIK
+  file turned the date column into objects. Fix: numpy arrays (FactArrays), identical events on Apple
+  and JPMorgan, 0.16 s per company; skip empty CIK files. Daily step then hit the memory cap: now done
+  100 companies at a time. I also launched one run with a cap (1200M) above the available memory
+  (1183M), against my own rule: always read `free -m` first.
+[2026-12-01] [ml/run_baselines.py, ml/models.py] [MEMORY] — LightGBM with 40+ features was killed under
+  a 1300M cap (4 DataFrame copies per fold). Now rows are passed as positions and matrices built
+  column by column; retraining reproduces the saved scores exactly (max diff 0.0), peak 0.9 GB.

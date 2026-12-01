@@ -20,12 +20,16 @@ _session.headers["User-Agent"] = USER_AGENT
 _last_call = 0.0
 
 
-def get(url: str, binary: bool = False) -> str | bytes:
-    """GET a SEC URL, served from cache when already downloaded."""
+def get(url: str, binary: bool = False, cache: bool = True) -> str | bytes:
+    """GET a SEC URL, served from cache when already downloaded.
+
+    cache=False: neither read nor write the on-disk cache (large files
+    that the caller reduces and stores itself).
+    """
     global _last_call
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / hashlib.sha1(url.encode()).hexdigest()
-    if path.exists():
+    if cache and path.exists():
         data = path.read_bytes()
         return data if binary else data.decode("utf-8", errors="replace")
     for attempt in range(4):
@@ -35,7 +39,8 @@ def get(url: str, binary: bool = False) -> str | bytes:
         _last_call = time.monotonic()
         resp = _session.get(url, timeout=60)
         if resp.status_code == 200:
-            path.write_bytes(resp.content)
+            if cache:
+                path.write_bytes(resp.content)
             return resp.content if binary else resp.text
         if resp.status_code in (429, 503):
             time.sleep(2**attempt)
