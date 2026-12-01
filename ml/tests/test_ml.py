@@ -9,7 +9,7 @@ import pandas as pd
 from ml.cv import walk_forward
 from ml.data import GAP, HOLDOUT_START, development
 from ml.evaluate import daily_ic, top_n
-from ml.models import GBDT, Linear, score
+from ml.models import GBDT, Linear, matrix, score
 
 DAYS = pd.bdate_range("2010-01-04", "2024-06-28")
 RNG = np.random.default_rng(0)
@@ -80,22 +80,25 @@ def synthetic(n_days=300, n_stocks=200):
 
 def test_models_learn_a_planted_signal():
     d, signal = synthetic()
-    train = d[d["date"] < DAYS[200]]
-    fit, valid = (
-        train[train["date"] < DAYS[150]],
-        train[train["date"] >= DAYS[150]],
-    )
-    test = d[d["date"] >= DAYS[200]]
+    pos = np.arange(len(d))
+    train = pos[d["date"] < DAYS[200]]
+    fit = pos[d["date"] < DAYS[150]]
+    valid = pos[(d["date"] >= DAYS[150]) & (d["date"] < DAYS[200])]
+    test = pos[d["date"] >= DAYS[200]]
     for model in (Linear(["f1", "f2"]), GBDT(["f1", "f2"])):
-        model.fit(train, fit, valid, "y_5")
-        ic = daily_ic(
-            test["date"],
-            pd.Series(model.predict(test), index=test.index),
-            signal[test.index],
-        ).mean()
+        model.fit(d, train, fit, valid, "y_5")
+        scores = pd.Series(model.predict(d, test), index=d.index[test])
+        ic = daily_ic(d["date"].iloc[test], scores, signal.iloc[test]).mean()
         assert ic > 0.3, (model.name, ic)
         imp = model.importance()
         assert abs(imp["f1"]) > abs(imp["f2"]), model.name
+
+
+def test_matrix_takes_rows_and_columns():
+    d = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [4.0, np.nan, 6.0]})
+    m = matrix(d, ["b", "a"], np.array([2, 1]))
+    assert m.dtype == np.float32
+    assert m[0].tolist() == [6.0, 3.0] and np.isnan(m[1, 0])
 
 
 if __name__ == "__main__":

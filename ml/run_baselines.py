@@ -8,6 +8,9 @@ Models (name: features):
   lgbm_pca      price + market + pca
   lgbm_peers    price + market + peers
   lgbm_all      price + market + sector + pca + peers
+  linear_fund   price + fundamental (logistic regression)
+  lgbm_fund     price + market + fundamental
+  lgbm_fund_sector  price + market + sector + fundamental
 Horizons 5 and 21 days; test years 2015 to 2023. One file per (model,
 horizon, year) in cache/baselines/: predictions of the test year,
 feature importance and settings. Runs already done are skipped, so the
@@ -18,7 +21,9 @@ Usage (from the repo root):
   python -m ml.run_baselines lgbm_pca     only some models
 """
 
+import gc
 import json
+import resource
 import sys
 import time
 
@@ -40,6 +45,11 @@ from ml.models import GBDT, Linear
 OUT = CACHE / "baselines"
 
 
+def peak_mb() -> int:
+    """Peak resident memory of this process so far (MB)."""
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
+
+
 def make_models() -> list:
     base = ("price", "market")
     return [
@@ -50,27 +60,44 @@ def make_models() -> list:
         GBDT(features_of(*base, "pca"), name="lgbm_pca"),
         GBDT(features_of(*base, "peers"), name="lgbm_peers"),
         GBDT(features_of(*base, "sector", "pca", "peers"), name="lgbm_all"),
+        Linear(features_of("price", "fundamental"), name="linear_fund"),
+        GBDT(features_of(*base, "fundamental"), name="lgbm_fund"),
+        GBDT(
+            features_of(*base, "sector", "fundamental"),
+            name="lgbm_fund_sector",
+        ),
     ]
 
 
 def run_one(df, fold, model, h):
+    """Train on one fold, predict its test year.
+
+    Rows are taken in (date, company) order, as positions in df: no
+    copy of the table (memory), same layout for every model.
+    """
     target = f"y_{h}"
-    labelled = df[df[target].notna()]
-    rows = {
-        k: labelled[labelled["date"].isin(getattr(fold, k))]
-        for k in ("train", "fit", "valid", "test")
+    labelled = df[target].notna().to_numpy()
+    dates = df["date"].to_numpy()
+    order = np.lexsort((df["company_id"].cat.codes.to_numpy(), dates))
+
+    def rows(days):
+        keep = labelled & np.isin(dates, days)
+        return order[keep[order]]
+
+    idx = {
+        k: rows(getattr(fold, k)) for k in ("train", "fit", "valid", "test")
     }
     start = time.time()
-    model.fit(rows["train"], rows["fit"], rows["valid"], target)
-    test = rows["test"][["date", "company_id"]].copy()
-    test["score"] = model.predict(rows["test"]).astype("float32")
+    model.fit(df, idx["train"], idx["fit"], idx["valid"], target)
+    test = df.iloc[idx["test"]][["date", "company_id"]].reset_index(drop=True)
+    test["score"] = model.predict(df, idx["test"]).astype("float32")
     info = {
         "model": model.name,
         "horizon": h,
         "year": fold.year,
         "seconds": round(time.time() - start, 1),
         "rounds": getattr(model, "best_rounds", None),
-        "train_rows": len(rows["train"]),
+        "train_rows": len(idx["train"]),
         "importance": model.importance().round(6).to_dict(),
     }
     return test, info
@@ -78,9 +105,11 @@ def run_one(df, fold, model, h):
 
 def main(names: list[str]):
     OUT.mkdir(exist_ok=True)
-    df = load_dataset(development_only=True)
-    folds = walk_forward(df["date"])
     models = [m for m in make_models() if not names or m.name in names]
+    needed = {c for m in models for c in m.features}
+    needed |= {f"y_{h}" for h in HORIZONS}
+    df = load_dataset(columns=needed, development_only=True)
+    folds = walk_forward(df["date"])
     for fold in folds:
         for h in HORIZONS:
             for model in models:
@@ -90,9 +119,13 @@ def main(names: list[str]):
                 test, info = run_one(df, fold, model, h)
                 test.to_parquet(path)
                 path.with_suffix(".json").write_text(json.dumps(info))
+                del test
+                gc.collect()
+                release_memory()  # else freed memory piles up between runs
                 print(
                     f"{fold.year} h={h:>2} {model.name:12s} "
-                    f"{info['seconds']:>6.1f} s  rounds={info['rounds']}",
+                    f"{info['seconds']:>6.1f} s  rounds={info['rounds']}  "
+                    f"peak {peak_mb()} MB",
                     flush=True,
                 )
 

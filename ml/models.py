@@ -33,28 +33,47 @@ def score(proba: np.ndarray) -> np.ndarray:
     return proba[:, 2] - proba[:, 0]
 
 
+def matrix(df: pd.DataFrame, columns: list[str], rows) -> np.ndarray:
+    """float32 matrix of some rows and columns, without copying df.
+
+    Building it column by column allocates only the result (taking rows
+    of a DataFrame first would copy them twice).
+    """
+    out = np.empty((len(rows), len(columns)), dtype=np.float32)
+    for j, col in enumerate(columns):
+        out[:, j] = df[col].to_numpy()[rows]
+    return out
+
+
+def labels(df: pd.DataFrame, target: str, rows) -> np.ndarray:
+    return df[target].to_numpy()[rows].astype(int)
+
+
 class Linear:
     """Multinomial logistic regression on stock feature ranks.
 
     Ranks are centred on 0 and missing ranks set to the middle (0).
     """
 
-    name = "linear"
-
-    def __init__(self, features: list[str]):
+    def __init__(self, features: list[str], name: str = "linear"):
         self.features = features
+        self.name = name
         self.model = LogisticRegression(max_iter=500)
 
-    def _x(self, df: pd.DataFrame) -> np.ndarray:
-        return (df[self.features] - 0.5).fillna(0).to_numpy(np.float32)
+    def _x(self, df: pd.DataFrame, rows) -> np.ndarray:
+        x = matrix(df, self.features, rows) - 0.5
+        return np.nan_to_num(x, nan=0.0)
 
-    def fit(self, train, fit, valid, target):
-        """Fit on all training days (no early stopping needed)."""
-        self.model.fit(self._x(train), train[target].astype(int))
+    def fit(self, df, train, fit, valid, target):
+        """Fit on all training rows (no early stopping needed).
+
+        train, fit, valid: row positions in df.
+        """
+        self.model.fit(self._x(df, train), labels(df, target, train))
         return self
 
-    def predict(self, df: pd.DataFrame) -> np.ndarray:
-        return score(self.model.predict_proba(self._x(df)))
+    def predict(self, df: pd.DataFrame, rows) -> np.ndarray:
+        return score(self.model.predict_proba(self._x(df, rows)))
 
     def importance(self) -> pd.Series:
         """Coefficient of the best class minus the worst class."""
@@ -71,18 +90,21 @@ class GBDT:
         self.name = name
         self.best_rounds = None
 
-    def _data(self, df, target, reference=None):
+    def _data(self, df, rows, target, reference=None):
         return lgb.Dataset(
-            df[self.features],
-            label=df[target].astype(int),
+            matrix(df, self.features, rows),
+            label=labels(df, target, rows),
             reference=reference,
             free_raw_data=True,
         )
 
-    def fit(self, train, fit, valid, target):
-        """Early stopping on (fit, valid), then refit on `train`."""
-        d_fit = self._data(fit, target)
-        d_valid = self._data(valid, target, reference=d_fit)
+    def fit(self, df, train, fit, valid, target):
+        """Early stopping on (fit, valid), then refit on `train`.
+
+        train, fit, valid: row positions in df.
+        """
+        d_fit = self._data(df, fit, target)
+        d_valid = self._data(df, valid, target, reference=d_fit)
         probe = lgb.train(
             LGBM_PARAMS,
             d_fit,
@@ -91,19 +113,17 @@ class GBDT:
             callbacks=[lgb.early_stopping(EARLY_STOP, verbose=False)],
         )
         self.best_rounds = max(probe.best_iteration, 1)
+        del probe, d_fit, d_valid
         self.model = lgb.train(
             LGBM_PARAMS,
-            self._data(train, target),
+            self._data(df, train, target),
             num_boost_round=self.best_rounds,
         )
         return self
 
-    def predict(self, df: pd.DataFrame) -> np.ndarray:
-        return score(
-            self.model.predict(
-                df[self.features], num_iteration=self.best_rounds
-            )
-        )
+    def predict(self, df: pd.DataFrame, rows) -> np.ndarray:
+        x = matrix(df, self.features, rows)
+        return score(self.model.predict(x, num_iteration=self.best_rounds))
 
     def importance(self) -> pd.Series:
         """Total gain of each feature, as a share of the total."""

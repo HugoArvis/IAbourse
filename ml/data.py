@@ -60,8 +60,31 @@ FAMILIES = {
         "absorption_ratio",
     ],
     "peers": ["peer_rev_5", "peer_rev_21", "peer_mom_12_1", "rel_peer_21"],
+    "fundamental": [
+        "ep",
+        "bm",
+        "sp",
+        "cfp",
+        "log_mcap",
+        "gp_assets",
+        "roe",
+        "roa",
+        "op_margin",
+        "accruals",
+        "leverage",
+        "asset_growth",
+        "sales_growth",
+        "earnings_change",
+        "share_issuance",
+        "sue",
+        "days_since_report",
+    ],
 }
-FEATURE_FILES = ["features_price.parquet", "features_peer.parquet"]
+FEATURE_FILES = [
+    "features_price.parquet",
+    "features_peer.parquet",
+    "features_fundamental.parquet",
+]
 
 
 def release_memory() -> None:
