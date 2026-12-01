@@ -147,9 +147,19 @@ small caps).
 Removed from the old rules: confidence filter 0.55 (meaningless with relative
 labels), volume filter (all S&P 500 members are liquid), earnings blackout.
 
+### Backtest (decided 2026-12-02, `ml/backtest.py`, `ml/run_backtest.py`)
+- Costs: 5 bps per side on traded value (sensitivity 0 / 10 / 20 bps).
+- Every setting is run from the 5 weekdays; results = mean and range.
+- Rules as above (top 50, weekly, sell outside the top 100), open-to-open
+  returns for stocks and ETFs; delisted stock -> cash; no relative stop
+  in the backtest (tested separately before paper trading).
+- Result 2015-2023 (notebook 06): best model `lgbm_fund_sector_5` +11.8%/yr
+  vs +11.5% for the multi-factor rule, but beta 1.18, max drawdown -54%,
+  alpha +0.9%/yr vs +3.8% (rule) and +5.3% (low volatility alone);
+  difference with the rule not significant (t 0.4); turnover 34x/yr, the
+  edge disappears at 10 bps. **ML ≈ simple rules on free data.**
+
 ### Still open (decide with the owner when the step comes)
-- Transaction cost assumptions for the backtest (spread + slippage per side).
-- Rebalance weekday (backtest should check that results do not depend on it).
 - Threshold and window of the relative stop.
 
 ---
@@ -223,6 +233,7 @@ data_pipeline/
 └── requirements.txt
 notebooks/          # exploration notebooks (kernel "iabourse")
 ml/                 # models: data split, walk-forward folds, models, evaluation
+│                   # backtest: python -m ml.run_backtest (cache/backtest/)
 │                   # run from the repo root: python -m ml.run_baselines
 ```
 
