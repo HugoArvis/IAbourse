@@ -30,3 +30,12 @@
   from a dev that lacked price_features.py. Fix: PR main -> dev, then rebase the unpushed branch.
   Rule: after "it's merged", run `git branch -r --contains <commit>` and check that origin/dev is
   listed before branching. Suggested: make dev the default branch on GitHub.
+
+[2026-11-29] [notebooks/04, ml/data.py] [MEMORY] — Executing notebook 04 under MemoryMax=2800M made
+  the whole 5 GB machine run out of memory and VS Code crashed (I had raised the cap step by step from
+  the 1500M of CLAUDE.md). Causes: all predictions loaded in long format (~11M rows with text
+  company_id), merges of 2M-row tables on text keys, a full sort copy, pd.read_parquet keeping ~2x the
+  table, freed memory not returned. Fix: lean loaders (pyarrow with company_id as category, integer
+  key joins, no sort, development filter before joins, add scores column by column, malloc_trim),
+  peak 1.0 GB -> 0.85 GB for notebook 04 under a 1000M cap. Rule: check `free -m` first, cap below
+  "available" and never above 1500M.
