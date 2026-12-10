@@ -49,3 +49,11 @@
 [2026-12-01] [ml/run_baselines.py, ml/models.py] [MEMORY] — LightGBM with 40+ features was killed under
   a 1300M cap (4 DataFrame copies per fold). Now rows are passed as positions and matrices built
   column by column; retraining reproduces the saved scores exactly (max diff 0.0), peak 0.9 GB.
+
+[2026-12-02] [notebooks, .venv] [TOOLING] — The project folder was renamed ("projets vscode" ->
+  "projets_vscode") but the venv scripts (jupyter, jupyter-nbconvert...) and the "iabourse" kernel
+  spec still point to the old path: `jupyter ...` and kernel "iabourse" fail with "not found".
+  Fix: old path replaced by the new one in the 45 scripts of .venv/bin, .venv/pyvenv.cfg and
+  ~/.local/share/jupyter/kernels/iabourse/kernel.json (site-packages hold no absolute path);
+  checked: activate, jupyter, pip, kernel "iabourse" (notebook 07 re-run). Rule: after moving or
+  renaming the project folder, grep .venv/bin and the kernel spec for the old path.

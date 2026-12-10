@@ -159,6 +159,23 @@ labels), volume filter (all S&P 500 members are liquid), earnings blackout.
   difference with the rule not significant (t 0.4); turnover 34x/yr, the
   edge disappears at 10 bps. **ML ≈ simple rules on free data.**
 
+### Portfolio construction (decided 2026-12-02, `ml/run_construction.py`)
+- Variants fixed before running: score neutralized on beta (daily OLS of
+  the score rank on the `beta_252` rank, keep the residual), score smoothed
+  (mean of daily ranks over 10 days), weights inverse to 63-day volatility
+  (max 5%), tolerance band (kept positions untouched within 1/1.5x-1.5x of
+  their target). Same top 50 / weekly / top-100 buffer otherwise.
+- Result 2015-2023 (notebook 07): neutralizing cuts the model's beta
+  (1.18 -> 1.07) and drawdown (-54% -> -43%) but not its alpha (+0.9%);
+  smoothing halves turnover without losing alpha. Best ML version:
+  `lgbm_fund_sector_combo` neutral + smoothed, +2.4%/yr over the market,
+  alpha +1.9%, turnover 14x/yr, break-even cost 23 bps. Inverse-vol weights
+  and the band change little (turnover comes from name changes, not drift).
+- With the same construction the model never beats the multi-factor rule
+  (alpha gap -0.7% to -4.5%/yr). The neutralized rule is the best strategy
+  found: +4.6%/yr over the market, alpha +4.1%, beta 1.03, Sharpe 0.78,
+  break-even 26 bps (not designated in advance: confirm on the holdout).
+
 ### Still open (decide with the owner when the step comes)
 - Threshold and window of the relative stop.
 
@@ -234,6 +251,7 @@ data_pipeline/
 notebooks/          # exploration notebooks (kernel "iabourse")
 ml/                 # models: data split, walk-forward folds, models, evaluation
 │                   # backtest: python -m ml.run_backtest (cache/backtest/)
+│                   # construction: python -m ml.run_construction
 │                   # run from the repo root: python -m ml.run_baselines
 ```
 
