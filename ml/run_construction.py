@@ -69,30 +69,20 @@ def transformed(score: np.ndarray, beta: np.ndarray) -> dict:
     }
 
 
-def main():
-    df = load_dataset(
-        columns=["mom_12_1", "vol_63", "rev_21", "beta_252"],
-        development_only=True,
-    )
-    df = add_scores(df, ["linear", "lgbm_market", "lgbm_fund_sector"])
-    df = df.dropna(
-        subset=[
-            f"{m}_{h}"
-            for m in ("linear", "lgbm_market", "lgbm_fund_sector")
-            for h in (5, 21)
-        ]
-    )
-    scores = strategy_scores(df)[["date", "company_id"] + STRATEGIES]
-    scores["beta_252"] = df["beta_252"].to_numpy()
-    del df
-    release_memory()
+def run_grid(scores: pd.DataFrame, strategies, rules: dict, path) -> None:
+    """Simulate every strategy x transform x rules x cost x start day.
+
+    scores: one row per member-day with date, company_id, beta_252 and
+    one column per strategy (higher = buy). Writes the daily net return
+    and traded value of every run to `path`.
+    """
     panel = pd.read_parquet(
         CACHE / "price_panel.parquet",
         columns=["date", "company_id", "open", "close", "ret"],
     )
-    dates, companies, returns, mats = matrices(scores, panel)
-    del scores
-    release_memory()
+    dates, companies, returns, mats = matrices(
+        scores[["date", "company_id", "beta_252", *strategies]], panel
+    )
     panel["company_id"] = panel["company_id"].astype(str)
     vol = volatility(panel, dates, companies)
     del panel
@@ -100,15 +90,15 @@ def main():
     beta = mats.pop("beta_252")
 
     frames = []
-    for name in STRATEGIES:
+    for name in strategies:
         for transform, mat in transformed(mats.pop(name), beta).items():
-            for rule_name, rules in RULES.items():
+            for rule_name, rule in rules.items():
                 for cost in COSTS:
                     for k in range(OFFSETS):
-                        offset = k * max(rules.step // OFFSETS, 1)
+                        offset = k * max(rule.step // OFFSETS, 1)
                         run_rules = Rules(
                             **{
-                                **rules.__dict__,
+                                **rule.__dict__,
                                 "offset": offset,
                                 "cost_bps": cost,
                             }
@@ -133,8 +123,28 @@ def main():
     runs = pd.concat(frames, ignore_index=True)
     for col in ("strategy", "transform", "rules"):
         runs[col] = runs[col].astype("category")
-    runs.to_parquet(OUT / "construction.parquet")
+    runs.to_parquet(path)
     print(f"{len(frames)} runs, {len(dates)} days")
+
+
+def main():
+    df = load_dataset(
+        columns=["mom_12_1", "vol_63", "rev_21", "beta_252"],
+        development_only=True,
+    )
+    df = add_scores(df, ["linear", "lgbm_market", "lgbm_fund_sector"])
+    df = df.dropna(
+        subset=[
+            f"{m}_{h}"
+            for m in ("linear", "lgbm_market", "lgbm_fund_sector")
+            for h in (5, 21)
+        ]
+    )
+    scores = strategy_scores(df)[["date", "company_id"] + STRATEGIES]
+    scores["beta_252"] = df["beta_252"].to_numpy()
+    del df
+    release_memory()
+    run_grid(scores, STRATEGIES, RULES, OUT / "construction.parquet")
 
 
 if __name__ == "__main__":

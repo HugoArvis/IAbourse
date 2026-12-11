@@ -176,6 +176,22 @@ labels), volume filter (all S&P 500 members are liquid), earnings blackout.
   found: +4.6%/yr over the market, alpha +4.1%, beta 1.03, Sharpe 0.78,
   break-even 26 bps (not designated in advance: confirm on the holdout).
 
+### Beta-adjusted labels and LambdaRank (decided 2026-12-11, `ml/run_label_variants.py`)
+- Residual labels (`features/residual_labels.py`, `y_res_h` / `ex_res_h`):
+  return minus beta x market return over the label window, beta = raw
+  252-day beta known at the close of t (missing -> 1), terciles per day.
+- LambdaRank (`GBDT(objective="lambdarank")`): relevance = decile of the
+  day's return, whole list, early stopping on the validation daily IC.
+  Terciles + NDCG@50 failed (stopped after 1-4 trees, IC ~0).
+- Result 2015-2023 (notebook 08): residual labels make the model learn
+  low beta (score vs beta -0.60, raw portfolio beta 0.64, a weaker
+  `low_vol`). Neutralized on beta, `lgbm_fs_res_5` is the best ML version
+  (+5.8%/yr over the market, alpha +4.1%, break-even 25 bps, turnover
+  30x/yr) but only ties the neutralized rule (alpha gap 0.0%, 5/9 years,
+  t 0.6), and was picked after seeing results. LambdaRank is worse
+  everywhere (IC gap t -2.3 / -3.2; 1-6 trees kept in 4-5 years of 9):
+  dropped. Success criterion still not met.
+
 ### Still open (decide with the owner when the step comes)
 - Threshold and window of the relative stop.
 
@@ -241,6 +257,7 @@ data_pipeline/
 │   └── panel.py        # -> cache/price_panel.parquet (status validated / extended)
 ├── features/
 │   ├── labels.py          # -> cache/labels.parquet (terciles 5d / 21d)
+│   ├── residual_labels.py # -> cache/labels_residual.parquet (beta-adjusted)
 │   ├── price_features.py  # -> cache/features_price.parquet (23 features)
 │   ├── peer_features.py   # -> cache/features_peer.parquet (sector, PCA, peers)
 │   └── fundamental_features.py  # -> cache/features_fundamental.parquet (17)
@@ -252,6 +269,7 @@ notebooks/          # exploration notebooks (kernel "iabourse")
 ml/                 # models: data split, walk-forward folds, models, evaluation
 │                   # backtest: python -m ml.run_backtest (cache/backtest/)
 │                   # construction: python -m ml.run_construction
+│                   # label variants: python -m ml.run_label_variants
 │                   # run from the repo root: python -m ml.run_baselines
 ```
 
@@ -260,7 +278,7 @@ Build order: `membership/vanguard_500.py` → `membership/build_membership.py` �
 `prices/validate.py` → `membership/successors.py` → re-run `build_membership.py`,
 `candidates.py`, `validate.py` → `prices/panel.py` →
 `features/labels.py`,
-`features/price_features.py`, `features/peer_features.py`,
+`features/price_features.py`, `features/residual_labels.py`, `features/peer_features.py`,
 `sources/xbrl.py` (download, resumable) → `features/fundamental_features.py`.
 Run as `python data_pipeline/<folder>/<script>.py` from the repo root.
 

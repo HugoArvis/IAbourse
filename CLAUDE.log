@@ -57,3 +57,11 @@
   ~/.local/share/jupyter/kernels/iabourse/kernel.json (site-packages hold no absolute path);
   checked: activate, jupyter, pip, kernel "iabourse" (notebook 07 re-run). Rule: after moving or
   renaming the project folder, grep .venv/bin and the kernel spec for the old path.
+
+[2026-12-11] [ml/models.py] [ML] — First LambdaRank setup (relevance = terciles, NDCG of the top 50,
+  pairs truncated at 50) stopped after 1-4 rounds on most folds: on the 2015 fold's validation year
+  its daily IC stayed ~0 at any number of rounds and NDCG@50 / @500 were flat, so early stopping
+  picked noise. Fix (chosen on validation data only): relevance = deciles of the continuous return
+  per day, pairs over the whole list, early stopping on the validation daily IC (custom feval,
+  checked equal to ml.evaluate.daily_ic). Rule: before trusting a new objective, look at the
+  number of rounds and at a validation IC curve, not only at the objective's own metric.

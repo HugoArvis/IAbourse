@@ -11,6 +11,10 @@ Models (name: features):
   linear_fund   price + fundamental (logistic regression)
   lgbm_fund     price + market + fundamental
   lgbm_fund_sector  price + market + sector + fundamental
+Label and objective variants of lgbm_fund_sector (decided 2026-12-11):
+  lgbm_fs_res       beta-adjusted labels (y_res), multiclass
+  lgbm_fs_rank      raw excess return (ex), lambdarank on day deciles
+  lgbm_fs_rank_res  beta-adjusted return (ex_res), lambdarank
 Horizons 5 and 21 days; test years 2015 to 2023. One file per (model,
 horizon, year) in cache/baselines/: predictions of the test year,
 feature importance and settings. Runs already done are skipped, so the
@@ -66,6 +70,23 @@ def make_models() -> list:
             features_of(*base, "sector", "fundamental"),
             name="lgbm_fund_sector",
         ),
+        GBDT(
+            features_of(*base, "sector", "fundamental"),
+            name="lgbm_fs_res",
+            label="y_res",
+        ),
+        GBDT(
+            features_of(*base, "sector", "fundamental"),
+            name="lgbm_fs_rank",
+            label="ex",
+            objective="lambdarank",
+        ),
+        GBDT(
+            features_of(*base, "sector", "fundamental"),
+            name="lgbm_fs_rank_res",
+            label="ex_res",
+            objective="lambdarank",
+        ),
     ]
 
 
@@ -75,7 +96,7 @@ def run_one(df, fold, model, h):
     Rows are taken in (date, company) order, as positions in df: no
     copy of the table (memory), same layout for every model.
     """
-    target = f"y_{h}"
+    target = f"{model.label}_{h}"
     labelled = df[target].notna().to_numpy()
     dates = df["date"].to_numpy()
     order = np.lexsort((df["company_id"].cat.codes.to_numpy(), dates))
@@ -107,7 +128,7 @@ def main(names: list[str]):
     OUT.mkdir(exist_ok=True)
     models = [m for m in make_models() if not names or m.name in names]
     needed = {c for m in models for c in m.features}
-    needed |= {f"y_{h}" for h in HORIZONS}
+    needed |= {f"{m.label}_{h}" for m in models for h in HORIZONS}
     df = load_dataset(columns=needed, development_only=True)
     folds = walk_forward(df["date"])
     for fold in folds:

@@ -81,6 +81,7 @@ FAMILIES = {
     ],
 }
 FEATURE_FILES = [
+    "labels_residual.parquet",  # beta-adjusted labels (y_res_h)
     "features_price.parquet",
     "features_peer.parquet",
     "features_fundamental.parquet",
